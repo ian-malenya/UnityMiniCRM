@@ -6,10 +6,11 @@ from rest_framework.authtoken.models import Token
 from django.contrib.auth import authenticate
 from django.contrib.auth.models import User
 from django.db.models import Count, Sum, Q
-from .models import Company, Contact, Deal, Task
+from django.utils import timezone
+from .models import Company, Contact, Deal, Task, ActivityLog
 from .serializers import (
     CompanySerializer, ContactSerializer, DealSerializer,
-    TaskSerializer, UserSerializer
+    TaskSerializer, UserSerializer, ActivityLogSerializer
 )
 
 
@@ -53,12 +54,9 @@ def dashboard_stats(request):
         'overdue_tasks': Task.objects.filter(
             due_date__lt=timezone.now(),
             status__in=['pending', 'in_progress']
-        ).count() if 'timezone' in dir() else 0,
+        ).count(),
     }
     return Response(stats)
-
-
-from django.utils import timezone
 
 
 class CompanyViewSet(viewsets.ModelViewSet):
@@ -95,3 +93,79 @@ class TaskViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         serializer.save(created_by=self.request.user)
+
+
+class ActivityLogViewSet(viewsets.ReadOnlyModelViewSet):
+    """
+    ViewSet for viewing activity logs.
+    Provides list and retrieve actions only (read-only).
+    Supports filtering by entity_type, entity_id, and user.
+    """
+    queryset = ActivityLog.objects.all()
+    serializer_class = ActivityLogSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        """
+        Optionally filter activities by entity_type, entity_id, or user.
+        Examples:
+        - /api/activities/?entity_type=contact&entity_id=5
+        - /api/activities/?user=2
+        - /api/activities/?entity_type=deal
+        """
+        queryset = ActivityLog.objects.select_related('user').all()
+        
+        # Filter by entity type
+        entity_type = self.request.query_params.get('entity_type', None)
+        if entity_type:
+            queryset = queryset.filter(entity_type=entity_type)
+        
+        # Filter by entity ID
+        entity_id = self.request.query_params.get('entity_id', None)
+        if entity_id:
+            queryset = queryset.filter(entity_id=entity_id)
+        
+        # Filter by user
+        user_id = self.request.query_params.get('user', None)
+        if user_id:
+            queryset = queryset.filter(user_id=user_id)
+        
+        # Filter by action type
+        action = self.request.query_params.get('action', None)
+        if action:
+            queryset = queryset.filter(action=action)
+        
+        return queryset[:100]  # Limit to 100 most recent activities
+
+    @action(detail=False, methods=['get'])
+    def recent(self, request):
+        """
+        Get the most recent activities across all entities.
+        Endpoint: /api/activities/recent/
+        """
+        recent_activities = self.get_queryset()[:20]  # Last 20 activities
+        serializer = self.get_serializer(recent_activities, many=True)
+        return Response(serializer.data)
+
+    @action(detail=False, methods=['get'])
+    def by_entity(self, request):
+        """
+        Get activities for a specific entity.
+        Endpoint: /api/activities/by_entity/?entity_type=contact&entity_id=5
+        """
+        entity_type = request.query_params.get('entity_type')
+        entity_id = request.query_params.get('entity_id')
+        
+        if not entity_type or not entity_id:
+            return Response(
+                {'error': 'Both entity_type and entity_id are required'}, 
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        activities = ActivityLog.objects.filter(
+            entity_type=entity_type,
+            entity_id=entity_id
+        ).select_related('user')
+        
+        serializer = self.get_serializer(activities, many=True)
+        return Response(serializer.data)

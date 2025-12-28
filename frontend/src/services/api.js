@@ -120,6 +120,26 @@ export const crmService = {
   async deleteTask(id) {
     await api.delete(`/tasks/${id}/`)
   },
+
+  // Activity Logs
+  async getActivities(params = {}) {
+    const response = await api.get('/activities/', { params })
+    return response.data
+  },
+  async getActivity(id) {
+    const response = await api.get(`/activities/${id}/`)
+    return response.data
+  },
+  async getRecentActivities() {
+    const response = await api.get('/activities/recent/')
+    return response.data
+  },
+  async getActivitiesByEntity(entityType, entityId) {
+    const response = await api.get('/activities/by_entity/', {
+      params: { entity_type: entityType, entity_id: entityId }
+    })
+    return response.data
+  },
 }
 
 export default api

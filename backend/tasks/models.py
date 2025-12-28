@@ -104,3 +104,71 @@ class Task(models.Model):
 
     def __str__(self):
         return self.title
+
+
+class ActivityLog(models.Model):
+    """
+    Tracks all create, update, and delete actions across the CRM.
+    Provides an audit trail for contacts, companies, deals, and tasks.
+    """
+    ACTION_CHOICES = [
+        ('created', 'Created'),
+        ('updated', 'Updated'),
+        ('deleted', 'Deleted'),
+    ]
+
+    ENTITY_CHOICES = [
+        ('contact', 'Contact'),
+        ('company', 'Company'),
+        ('deal', 'Deal'),
+        ('task', 'Task'),
+    ]
+
+    # Action details
+    action = models.CharField(max_length=20, choices=ACTION_CHOICES)
+    entity_type = models.CharField(max_length=20, choices=ENTITY_CHOICES)
+    entity_id = models.IntegerField(help_text='ID of the affected record')
+    entity_name = models.CharField(max_length=255, help_text='Name/title of the affected record')
+    
+    # Change tracking
+    changes = models.JSONField(
+        null=True, 
+        blank=True, 
+        help_text='JSON object containing the changes made (for updates)'
+    )
+    
+    # User and timestamp
+    user = models.ForeignKey(
+        User, 
+        on_delete=models.SET_NULL, 
+        null=True, 
+        related_name='activity_logs',
+        help_text='User who performed the action'
+    )
+    timestamp = models.DateTimeField(auto_now_add=True)
+    
+    # Optional context
+    description = models.TextField(
+        blank=True, 
+        help_text='Human-readable description of the action'
+    )
+
+    class Meta:
+        ordering = ['-timestamp']
+        indexes = [
+            models.Index(fields=['-timestamp']),
+            models.Index(fields=['entity_type', 'entity_id']),
+            models.Index(fields=['user', '-timestamp']),
+        ]
+
+    def __str__(self):
+        return f"{self.user.username if self.user else 'System'} {self.action} {self.entity_type} '{self.entity_name}' at {self.timestamp}"
+
+    def get_action_display_color(self):
+        """Returns color code for frontend display"""
+        colors = {
+            'created': 'success',
+            'updated': 'info',
+            'deleted': 'error',
+        }
+        return colors.get(self.action, 'default')

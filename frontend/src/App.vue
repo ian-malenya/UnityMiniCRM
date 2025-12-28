@@ -60,6 +60,14 @@ const menuItems = [
     color: '#0288D1',
     gradient: 'linear-gradient(135deg, #039BE5 0%, #01579B 100%)'
   },
+  { 
+    title: 'Activities', 
+    icon: 'mdi-history', 
+    route: '/activities',
+    description: 'Activity log',
+    color: '#5E35B1',
+    gradient: 'linear-gradient(135deg, #5E35B1 0%, #4527A0 100%)'
+  },
 ]
 
 const handleLogout = async () => {
